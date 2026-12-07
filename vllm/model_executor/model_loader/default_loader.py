@@ -560,6 +560,7 @@ class DefaultModelLoader(BaseModelLoader):
 
     @instrument(span_name="Load weights")
     def load_weights(self, model: nn.Module, model_config: ModelConfig) -> None:
+        load_weights_start = time.perf_counter()
         if model_config.quantization == "torchao":
             quant_config = get_quant_config(model_config, self.load_config)
             if (
@@ -575,9 +576,13 @@ class DefaultModelLoader(BaseModelLoader):
         loaded_weights = model.load_weights(self.get_all_weights(model_config, model))
 
         self.counter_after_loading_weights = time.perf_counter()
+        # Unset (0.0) or left over from an earlier load on this loader; both
+        # predate this call, so clamp to it.
+        first_weight_at = max(self.counter_before_loading_weights, load_weights_start)
         logger.info_once(
-            "Loading weights took %.2f seconds",
-            self.counter_after_loading_weights - self.counter_before_loading_weights,
+            "Loading weights took %.2f seconds (%.2f seconds preparing sources)",
+            self.counter_after_loading_weights - first_weight_at,
+            first_weight_at - load_weights_start,
         )
         # We only enable strict check for non-quantized models
         # that have loaded weights tracking by default.
